@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import connectDB from "./config/db.js";
 
 // Load environment variables
 dotenv.config();
@@ -24,7 +25,18 @@ app.get("/api/health", (req, res) => {
 // Server port
 const PORT = process.env.PORT || 5000;
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`TeamTask server running on port ${PORT}`);
-});
+// Connect to MongoDB before starting Express
+const startServer = async () => {
+  try {
+    await connectDB();
+
+    app.listen(PORT, () => {
+      console.log(`TeamTask server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Unable to start TeamTask server:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();
