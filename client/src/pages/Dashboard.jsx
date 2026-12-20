@@ -13,6 +13,7 @@ import {
 import DashboardLayout from "../components/layout/DashboardLayout";
 import UpcomingTasks from "../components/dashboard/UpcomingTasks";
 import RecentProjects from "../components/dashboard/RecentProjects";
+import ActivityFeed from "../components/dashboard/ActivityFeed";
 
 import { useAuth } from "../context/AuthContext";
 import { getDashboardStats } from "../services/dashboardService";
@@ -37,7 +38,7 @@ const Dashboard = () => {
       } catch (err) {
         setError(
           err.response?.data?.message ||
-          "Unable to load dashboard data. Please try again."
+            "Unable to load dashboard data. Please try again."
         );
       } finally {
         setLoading(false);
@@ -130,7 +131,6 @@ const Dashboard = () => {
 
   return (
     <DashboardLayout>
-
       {/* Welcome Section */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-slate-800">
@@ -166,10 +166,8 @@ const Dashboard = () => {
       {/* Dashboard Content */}
       {!loading && !error && (
         <>
-
           {/* Statistics Cards */}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
-
             {stats.map((stat) => {
               const Icon = stat.icon;
 
@@ -179,7 +177,6 @@ const Dashboard = () => {
                   className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
                 >
                   <div className="flex items-center justify-between">
-
                     <div>
                       <p className="text-sm font-medium text-slate-500">
                         {stat.title}
@@ -193,7 +190,6 @@ const Dashboard = () => {
                     <div className={`rounded-xl p-3 ${stat.color}`}>
                       <Icon size={23} />
                     </div>
-
                   </div>
 
                   <p className="mt-4 text-xs text-slate-500">
@@ -202,15 +198,12 @@ const Dashboard = () => {
                 </div>
               );
             })}
-
           </div>
 
           {/* Lower Dashboard Section */}
           <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-3">
-
             {/* Task Overview */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-2">
-
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-bold text-slate-800">
                   Task Overview
@@ -225,7 +218,6 @@ const Dashboard = () => {
               </div>
 
               <div className="mt-8 space-y-6">
-
                 {taskOverview.map((item) => {
                   const percentage =
                     totalTasks > 0
@@ -234,7 +226,6 @@ const Dashboard = () => {
 
                   return (
                     <div key={item.name}>
-
                       <div className="mb-2 flex justify-between text-sm">
                         <span className="font-medium text-slate-600">
                           {item.name}
@@ -251,23 +242,19 @@ const Dashboard = () => {
                           style={{ width: `${percentage}%` }}
                         />
                       </div>
-
                     </div>
                   );
                 })}
-
               </div>
             </div>
 
             {/* Quick Actions */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
               <h3 className="text-lg font-bold text-slate-800">
                 Quick Actions
               </h3>
 
               <div className="mt-6 space-y-3">
-
                 {quickActions.map((action) => (
                   <button
                     key={action.name}
@@ -278,15 +265,12 @@ const Dashboard = () => {
                     <ArrowUpRight size={17} />
                   </button>
                 ))}
-
               </div>
             </div>
-
           </div>
 
           {/* Upcoming Tasks and Recent Projects */}
           <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
-
             <UpcomingTasks
               tasks={dashboardData?.upcomingTasks || []}
             />
@@ -294,12 +278,14 @@ const Dashboard = () => {
             <RecentProjects
               projects={dashboardData?.recentProjects || []}
             />
-
           </div>
 
+          {/* Activity History */}
+          <div className="mt-8">
+            <ActivityFeed limit={10} />
+          </div>
         </>
       )}
-
     </DashboardLayout>
   );
 };

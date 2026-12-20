@@ -1,6 +1,8 @@
 
 import Project from "../models/Project.js";
 import User from "../models/User.js";
+import logActivity from "../utils/logActivity.js";
+import createNotification from "../utils/createNotification.js";
 
 // @desc    Create a new project
 // @route   POST /api/projects
@@ -17,7 +19,7 @@ export const createProject = async (req, res) => {
       dueDate,
     } = req.body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         success: false,
         message: "Project name is required.",
@@ -76,6 +78,14 @@ export const createProject = async (req, res) => {
       createdBy: req.user._id,
     });
 
+    // Record project creation
+    await logActivity({
+      actor: req.user._id,
+      action: "PROJECT_CREATED",
+      project: project._id,
+      description: `Created project "${project.name}"`,
+    });
+
     const populatedProject = await Project.findById(project._id)
       .populate("manager", "name email role")
       .populate("members", "name email role")
@@ -95,6 +105,7 @@ export const createProject = async (req, res) => {
     });
   }
 };
+
 
 // @desc    Get all projects accessible to the logged-in user
 // @route   GET /api/projects
@@ -129,6 +140,7 @@ export const getProjects = async (req, res) => {
     });
   }
 };
+
 
 // @desc    Get a single project by ID
 // @route   GET /api/projects/:id
@@ -180,6 +192,7 @@ export const getProjectById = async (req, res) => {
   }
 };
 
+
 // @desc    Update a project
 // @route   PUT /api/projects/:id
 // @access  Admin, Project Manager
@@ -217,8 +230,23 @@ export const updateProject = async (req, res) => {
       dueDate,
     } = req.body;
 
+    // Preserve original project details for comparison
+    const originalDetails = {
+      name: project.name,
+      description: project.description,
+      manager: String(project.manager),
+      members: project.members.map(String).sort(),
+      status: project.status,
+      startDate: project.startDate
+        ? new Date(project.startDate).toISOString()
+        : null,
+      dueDate: project.dueDate
+        ? new Date(project.dueDate).toISOString()
+        : null,
+    };
+
     if (name !== undefined) {
-      if (!name.trim()) {
+      if (typeof name !== "string" || !name.trim()) {
         return res.status(400).json({
           success: false,
           message: "Project name cannot be empty.",
@@ -287,6 +315,70 @@ export const updateProject = async (req, res) => {
 
     await project.save();
 
+    // Compare old and new project details
+    const updatedDetails = {
+      name: project.name,
+      description: project.description,
+      manager: String(project.manager),
+      members: project.members.map(String).sort(),
+      status: project.status,
+      startDate: project.startDate
+        ? new Date(project.startDate).toISOString()
+        : null,
+      dueDate: project.dueDate
+        ? new Date(project.dueDate).toISOString()
+        : null,
+    };
+
+    const detailsChanged = Object.keys(originalDetails).some(
+      (key) => {
+        if (Array.isArray(originalDetails[key])) {
+          return (
+            JSON.stringify(originalDetails[key]) !==
+            JSON.stringify(updatedDetails[key])
+          );
+        }
+
+        return originalDetails[key] !== updatedDetails[key];
+      }
+    );
+
+    if (detailsChanged) {
+      // Record project update activity
+      await logActivity({
+        actor: req.user._id,
+        action: "PROJECT_UPDATED",
+        project: project._id,
+        description: `Updated project "${project.name}"`,
+      });
+
+      // Collect the updated project's manager and members
+      const participantIds = [
+        project.manager,
+        ...project.members,
+      ]
+        .filter(Boolean)
+        .map((id) => String(id));
+
+      // Remove duplicate recipients and exclude the person updating
+      const recipients = [
+        ...new Set(participantIds),
+      ].filter((id) => id !== String(req.user._id));
+
+      // Notify project participants
+      await Promise.all(
+        recipients.map((recipient) =>
+          createNotification({
+            recipient,
+            sender: req.user._id,
+            message: `Project "${project.name}" has been updated.`,
+            type: "Project Updated",
+            relatedProject: project._id,
+          })
+        )
+      );
+    }
+
     const updatedProject = await Project.findById(project._id)
       .populate("manager", "name email role")
       .populate("members", "name email role")
@@ -335,6 +427,14 @@ export const deleteProject = async (req, res) => {
       });
     }
 
+    // Record activity before deleting the project
+    await logActivity({
+      actor: req.user._id,
+      action: "PROJECT_DELETED",
+      project: project._id,
+      description: `Deleted project "${project.name}"`,
+    });
+
     await project.deleteOne();
 
     return res.status(200).json({
@@ -350,4 +450,3 @@ export const deleteProject = async (req, res) => {
     });
   }
 };
-

@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import Task from "../models/Task.js";
 import Project from "../models/Project.js";
 import User from "../models/User.js";
+import logActivity from "../utils/logActivity.js";
+import createNotification from "../utils/createNotification.js";
 
 const allowedStatuses = [
   "Todo",
@@ -45,6 +47,7 @@ const parseDueDate = (value) => {
 
   return parsedDate;
 };
+
 
 // @desc    Create a new task
 // @route   POST /api/tasks
@@ -159,6 +162,36 @@ export const createTask = async (req, res) => {
       priority: priority || "Medium",
       dueDate: parsedDueDate,
     });
+
+    // Record task creation
+    await logActivity({
+      actor: req.user._id,
+      action: "TASK_CREATED",
+      project: selectedProject._id,
+      task: task._id,
+      description: `Created task "${task.title}"`,
+    });
+
+    // Record initial task assignment
+    await logActivity({
+      actor: req.user._id,
+      action: "TASK_ASSIGNED",
+      project: selectedProject._id,
+      task: task._id,
+      description: `Assigned task "${task.title}" to ${assignedUser.name}`,
+    });
+
+    // Notify the assigned member, unless they performed the action
+    if (String(assignedUser._id) !== String(req.user._id)) {
+      await createNotification({
+        recipient: assignedUser._id,
+        sender: req.user._id,
+        message: `You have been assigned a new task: ${task.title}`,
+        type: "Task Assigned",
+        relatedProject: selectedProject._id,
+        relatedTask: task._id,
+      });
+    }
 
     const createdTask = await Task.findById(task._id)
       .populate("project", "name")
@@ -423,6 +456,19 @@ export const updateTask = async (req, res) => {
       }
     }
 
+    // Keep original values for activity and notification comparison
+    const oldStatus = task.status;
+    const oldAssignedTo = String(task.assignedTo);
+
+    const originalDetails = {
+      title: task.title,
+      description: task.description,
+      priority: task.priority,
+      dueDate: task.dueDate
+        ? new Date(task.dueDate).toISOString()
+        : null,
+    };
+
     if (status !== undefined) {
       if (!allowedStatuses.includes(status)) {
         return res.status(400).json({
@@ -526,6 +572,88 @@ export const updateTask = async (req, res) => {
 
     await task.save();
 
+    // Record status changes only when the status actually changes
+    if (oldStatus !== task.status) {
+      await logActivity({
+        actor: req.user._id,
+        action: "TASK_STATUS_CHANGED",
+        project: associatedProject._id,
+        task: task._id,
+        description: `Changed task "${task.title}" status from ${oldStatus} to ${task.status}`,
+      });
+
+      // Notify the original task assigner about the status change
+      const originalAssigner = await User.findById(task.assignedBy);
+
+      if (
+        originalAssigner &&
+        String(originalAssigner._id) !== String(req.user._id)
+      ) {
+        await createNotification({
+          recipient: originalAssigner._id,
+          sender: req.user._id,
+          message:
+            task.status === "Done"
+              ? `Task "${task.title}" has been completed.`
+              : `The status of task "${task.title}" changed to ${task.status}.`,
+          type:
+            task.status === "Done"
+              ? "Task Completed"
+              : "Task Updated",
+          relatedProject: associatedProject._id,
+          relatedTask: task._id,
+        });
+      }
+    }
+
+    // Record and notify reassignment only when the assigned user changes
+    if (oldAssignedTo !== String(task.assignedTo)) {
+      const newAssignedUser = await User.findById(task.assignedTo);
+
+      await logActivity({
+        actor: req.user._id,
+        action: "TASK_ASSIGNED",
+        project: associatedProject._id,
+        task: task._id,
+        description: `Reassigned task "${task.title}" to ${newAssignedUser?.name || "a team member"}`,
+      });
+
+      if (
+        newAssignedUser &&
+        String(newAssignedUser._id) !== String(req.user._id)
+      ) {
+        await createNotification({
+          recipient: newAssignedUser._id,
+          sender: req.user._id,
+          message: `You have been assigned a task: ${task.title}`,
+          type: "Task Assigned",
+          relatedProject: associatedProject._id,
+          relatedTask: task._id,
+        });
+      }
+    }
+
+    // Detect changes to task details
+    const detailsChanged =
+      originalDetails.title !== task.title ||
+      originalDetails.description !== task.description ||
+      originalDetails.priority !== task.priority ||
+      originalDetails.dueDate !== (
+        task.dueDate
+          ? new Date(task.dueDate).toISOString()
+          : null
+      );
+
+    if (detailsChanged) {
+      await logActivity({
+        actor: req.user._id,
+        action: "TASK_UPDATED",
+        project: associatedProject._id,
+        task: task._id,
+        description: `Updated details of task "${task.title}"`,
+      });
+    }
+
     const updatedTask = await Task.findById(task._id)
       .populate("project", "name")
       .populate("assignedTo", "name email")
@@ -574,9 +702,27 @@ export const deleteTask = async (req, res) => {
       });
     }
 
-    // 3. Admin can delete any task
+    // 3. Find associated project
+    const project = await Project.findById(task.project);
+
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Associated project not found.",
+      });
+    }
+
+    // 4. Admin can delete any task
     if (req.user.role === "Admin") {
       await task.deleteOne();
+
+      await logActivity({
+        actor: req.user._id,
+        action: "TASK_DELETED",
+        project: project._id,
+        task: task._id,
+        description: `Deleted task "${task.title}"`,
+      });
 
       return res.status(200).json({
         success: true,
@@ -584,14 +730,9 @@ export const deleteTask = async (req, res) => {
       });
     }
 
-    // 4. Check Manager permission
+    // 5. Check Manager permission
     if (req.user.role === "Manager") {
-      const project = await Project.findById(task.project);
-
-      if (
-        !project ||
-        String(project.manager) !== String(req.user._id)
-      ) {
+      if (String(project.manager) !== String(req.user._id)) {
         return res.status(403).json({
           success: false,
           message: "You are not authorized to delete this task.",
@@ -600,13 +741,21 @@ export const deleteTask = async (req, res) => {
 
       await task.deleteOne();
 
+      await logActivity({
+        actor: req.user._id,
+        action: "TASK_DELETED",
+        project: project._id,
+        task: task._id,
+        description: `Deleted task "${task.title}"`,
+      });
+
       return res.status(200).json({
         success: true,
         message: "Task deleted successfully.",
       });
     }
 
-    // 5. Members cannot delete tasks
+    // 6. Members cannot delete tasks
     return res.status(403).json({
       success: false,
       message: "Members are not allowed to delete tasks.",

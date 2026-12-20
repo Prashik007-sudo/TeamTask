@@ -26,6 +26,7 @@ import {
 } from "../services/taskService";
 import { useAuth } from "../context/AuthContext";
 import EditTaskModal from "../components/tasks/EditTaskModal";
+import TaskComments from "../components/tasks/TaskComments";
 
 const TaskDetails = () => {
   const { id } = useParams();
@@ -564,6 +565,9 @@ const TaskDetails = () => {
                 )}
               </div>
             )}
+
+            {/* Task Comments */}
+            <TaskComments taskId={task._id} />
           </>
         )}
       </div>
