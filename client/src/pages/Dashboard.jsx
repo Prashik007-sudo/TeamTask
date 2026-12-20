@@ -1,4 +1,7 @@
 
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import {
   FolderKanban,
   CheckSquare,
@@ -8,36 +11,120 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../components/layout/DashboardLayout";
+import UpcomingTasks from "../components/dashboard/UpcomingTasks";
+import RecentProjects from "../components/dashboard/RecentProjects";
+
+import { useAuth } from "../context/AuthContext";
+import { getDashboardStats } from "../services/dashboardService";
 
 const Dashboard = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch dashboard data from backend
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const data = await getDashboardStats();
+        setDashboardData(data);
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+          "Unable to load dashboard data. Please try again."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  // Dashboard statistics
   const stats = [
     {
       title: "Total Projects",
-      value: "12",
-      change: "+2 this month",
+      value: dashboardData?.stats?.totalProjects ?? 0,
+      change: "Projects available to you",
       icon: FolderKanban,
       color: "bg-blue-100 text-blue-600",
     },
     {
       title: "Total Tasks",
-      value: "48",
-      change: "+8 this week",
+      value: dashboardData?.stats?.totalTasks ?? 0,
+      change: "Tasks assigned or accessible",
       icon: CheckSquare,
       color: "bg-purple-100 text-purple-600",
     },
     {
       title: "In Progress",
-      value: "15",
+      value: dashboardData?.stats?.inProgressTasks ?? 0,
       change: "Tasks currently active",
       icon: Clock,
       color: "bg-orange-100 text-orange-600",
     },
     {
       title: "Completed",
-      value: "25",
+      value: dashboardData?.stats?.completedTasks ?? 0,
       change: "Tasks completed",
       icon: CheckCircle,
       color: "bg-green-100 text-green-600",
+    },
+  ];
+
+  // Task status overview
+  const taskOverview = [
+    {
+      name: "To Do",
+      count: dashboardData?.stats?.todoTasks ?? 0,
+      color: "bg-slate-400",
+    },
+    {
+      name: "In Progress",
+      count: dashboardData?.stats?.inProgressTasks ?? 0,
+      color: "bg-blue-500",
+    },
+    {
+      name: "Review",
+      count: dashboardData?.stats?.reviewTasks ?? 0,
+      color: "bg-orange-500",
+    },
+    {
+      name: "Completed",
+      count: dashboardData?.stats?.completedTasks ?? 0,
+      color: "bg-green-500",
+    },
+  ];
+
+  const totalTasks = taskOverview.reduce(
+    (total, item) => total + item.count,
+    0
+  );
+
+  // Dashboard quick actions
+  const quickActions = [
+    {
+      name: "Create New Project",
+      path: "/projects",
+    },
+    {
+      name: "Assign a Task",
+      path: "/tasks",
+    },
+    {
+      name: "View Team Members",
+      path: "/team",
+    },
+    {
+      name: "Check Notifications",
+      path: "/notifications",
     },
   ];
 
@@ -47,7 +134,7 @@ const Dashboard = () => {
       {/* Welcome Section */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-slate-800">
-          Welcome back, Prashik! 👋
+          Welcome back, {user?.name || "User"}! 👋
         </h1>
 
         <p className="mt-1 text-sm text-slate-500">
@@ -55,121 +142,163 @@ const Dashboard = () => {
         </p>
       </div>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Loading State */}
+      {loading && (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+          Loading dashboard data...
+        </div>
+      )}
 
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+      {/* Error State */}
+      {!loading && error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600">
+          {error}
 
-          return (
-            <div
-              key={stat.title}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <div className="flex items-center justify-between">
+          <button
+            onClick={() => window.location.reload()}
+            className="ml-3 font-semibold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
-                <div>
-                  <p className="text-sm font-medium text-slate-500">
-                    {stat.title}
+      {/* Dashboard Content */}
+      {!loading && !error && (
+        <>
+
+          {/* Statistics Cards */}
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+
+            {stats.map((stat) => {
+              const Icon = stat.icon;
+
+              return (
+                <div
+                  key={stat.title}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                >
+                  <div className="flex items-center justify-between">
+
+                    <div>
+                      <p className="text-sm font-medium text-slate-500">
+                        {stat.title}
+                      </p>
+
+                      <h2 className="mt-3 text-3xl font-bold text-slate-800">
+                        {stat.value}
+                      </h2>
+                    </div>
+
+                    <div className={`rounded-xl p-3 ${stat.color}`}>
+                      <Icon size={23} />
+                    </div>
+
+                  </div>
+
+                  <p className="mt-4 text-xs text-slate-500">
+                    {stat.change}
                   </p>
-
-                  <h2 className="mt-3 text-3xl font-bold text-slate-800">
-                    {stat.value}
-                  </h2>
                 </div>
+              );
+            })}
 
-                <div className={`rounded-xl p-3 ${stat.color}`}>
-                  <Icon size={23} />
-                </div>
+          </div>
 
+          {/* Lower Dashboard Section */}
+          <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-3">
+
+            {/* Task Overview */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-2">
+
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-slate-800">
+                  Task Overview
+                </h3>
+
+                <button
+                  onClick={() => navigate("/tasks")}
+                  className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                >
+                  View all
+                </button>
               </div>
 
-              <p className="mt-4 text-xs text-slate-500">
-                {stat.change}
-              </p>
+              <div className="mt-8 space-y-6">
+
+                {taskOverview.map((item) => {
+                  const percentage =
+                    totalTasks > 0
+                      ? (item.count / totalTasks) * 100
+                      : 0;
+
+                  return (
+                    <div key={item.name}>
+
+                      <div className="mb-2 flex justify-between text-sm">
+                        <span className="font-medium text-slate-600">
+                          {item.name}
+                        </span>
+
+                        <span className="font-semibold text-slate-800">
+                          {item.count}
+                        </span>
+                      </div>
+
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full ${item.color}`}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+
+                    </div>
+                  );
+                })}
+
+              </div>
             </div>
-          );
-        })}
 
-      </div>
+            {/* Quick Actions */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
 
-      {/* Lower Dashboard Section */}
-      <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <h3 className="text-lg font-bold text-slate-800">
+                Quick Actions
+              </h3>
 
-        {/* Task Overview */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-2">
+              <div className="mt-6 space-y-3">
 
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-slate-800">
-              Task Overview
-            </h3>
-
-            <button className="text-sm font-medium text-blue-600 hover:text-blue-700">
-              View all
-            </button>
-          </div>
-
-          <div className="mt-8 space-y-6">
-
-            {[
-              { name: "To Do", count: 8, width: "17%", color: "bg-slate-400" },
-              { name: "In Progress", count: 15, width: "31%", color: "bg-blue-500" },
-              { name: "Review", count: 5, width: "10%", color: "bg-orange-500" },
-              { name: "Completed", count: 25, width: "52%", color: "bg-green-500" },
-            ].map((item) => (
-              <div key={item.name}>
-
-                <div className="mb-2 flex justify-between text-sm">
-                  <span className="font-medium text-slate-600">
-                    {item.name}
-                  </span>
-
-                  <span className="font-semibold text-slate-800">
-                    {item.count}
-                  </span>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${item.color}`}
-                    style={{ width: item.width }}
-                  />
-                </div>
+                {quickActions.map((action) => (
+                  <button
+                    key={action.name}
+                    onClick={() => navigate(action.path)}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    {action.name}
+                    <ArrowUpRight size={17} />
+                  </button>
+                ))}
 
               </div>
-            ))}
+            </div>
 
           </div>
-        </div>
 
-        {/* Quick Actions */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          {/* Upcoming Tasks and Recent Projects */}
+          <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
 
-          <h3 className="text-lg font-bold text-slate-800">
-            Quick Actions
-          </h3>
+            <UpcomingTasks
+              tasks={dashboardData?.upcomingTasks || []}
+            />
 
-          <div className="mt-6 space-y-3">
-
-            {[
-              "Create New Project",
-              "Assign a Task",
-              "View Team Members",
-              "Check Notifications",
-            ].map((action) => (
-              <button
-                key={action}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-              >
-                {action}
-                <ArrowUpRight size={17} />
-              </button>
-            ))}
+            <RecentProjects
+              projects={dashboardData?.recentProjects || []}
+            />
 
           </div>
-        </div>
 
-      </div>
+        </>
+      )}
 
     </DashboardLayout>
   );
