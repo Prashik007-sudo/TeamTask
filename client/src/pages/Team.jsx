@@ -12,10 +12,14 @@ import {
   BriefcaseBusiness,
   ChevronDown,
   ChevronUp,
+  UserCog,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 
 import DashboardLayout from "../components/layout/DashboardLayout";
-import { getUsers } from "../services/userService";
+import { getUsers, updateUserRole } from "../services/userService";
+import { useAuth } from "../context/AuthContext";
 
 const roleStyles = {
   Admin: "bg-purple-100 text-purple-700",
@@ -33,12 +37,18 @@ const getInitials = (name = "") =>
     .toUpperCase();
 
 const Team = () => {
+  const { user } = useAuth();
+
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedRole, setSelectedRole] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [expandedUsers, setExpandedUsers] = useState([]);
+  const [updatingUserId, setUpdatingUserId] = useState(null);
+
+  const isAdmin = user?.role === "Admin";
 
   const fetchUsers = async () => {
     try {
@@ -67,6 +77,42 @@ const Team = () => {
         ? previous.filter((id) => id !== userId)
         : [...previous, userId]
     );
+  };
+
+  const handleRoleChange = async (targetUser) => {
+    const newRole =
+      targetUser.role === "Member" ? "Manager" : "Member";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to change ${targetUser.name}'s role from ${targetUser.role} to ${newRole}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setUpdatingUserId(targetUser._id);
+      setError("");
+      setSuccess("");
+
+      const response = await updateUserRole(targetUser._id, newRole);
+
+      setUsers((previousUsers) =>
+        previousUsers.map((item) =>
+          item._id === targetUser._id
+            ? { ...item, role: response.user.role }
+            : item
+        )
+      );
+
+      setSuccess(response.message || "User role updated successfully.");
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to update user role. Please try again."
+      );
+    } finally {
+      setUpdatingUserId(null);
+    }
   };
 
   const filteredUsers = useMemo(() => {
@@ -212,6 +258,21 @@ const Team = () => {
           </div>
         </div>
 
+        {/* Success Message */}
+        {success && (
+          <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+            <CheckCircle2 size={18} />
+            <span className="flex-1">{success}</span>
+
+            <button
+              onClick={() => setSuccess("")}
+              className="font-semibold hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Error */}
         {error && (
           <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -243,9 +304,10 @@ const Team = () => {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {filteredUsers.map((user) => {
-              const projects = user.projects || [];
-              const isExpanded = expandedUsers.includes(user._id);
+            {filteredUsers.map((teamUser) => {
+              const projects = teamUser.projects || [];
+              const isExpanded = expandedUsers.includes(teamUser._id);
+              const isUpdating = updatingUserId === teamUser._id;
 
               const visibleProjects = isExpanded
                 ? projects
@@ -253,42 +315,70 @@ const Team = () => {
 
               return (
                 <div
-                  key={user._id}
+                  key={teamUser._id}
                   className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
                 >
                   <div className="flex items-start gap-4">
-                    {user.avatar ? (
+                    {teamUser.avatar ? (
                       <img
-                        src={user.avatar}
-                        alt={user.name}
+                        src={teamUser.avatar}
+                        alt={teamUser.name}
                         className="h-14 w-14 rounded-full object-cover"
                       />
                     ) : (
                       <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-100 text-lg font-bold text-blue-700">
-                        {getInitials(user.name)}
+                        {getInitials(teamUser.name)}
                       </div>
                     )}
 
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate font-semibold text-slate-800">
-                        {user.name}
+                        {teamUser.name}
                       </h3>
 
                       <span
                         className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          roleStyles[user.role] ||
+                          roleStyles[teamUser.role] ||
                           "bg-slate-100 text-slate-600"
                         }`}
                       >
-                        {user.role}
+                        {teamUser.role}
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-5 flex items-center gap-2 text-sm text-slate-500">
                     <Mail size={16} className="shrink-0" />
-                    <span className="truncate">{user.email}</span>
+                    <span className="truncate">{teamUser.email}</span>
                   </div>
+
+                  {/* Admin Role Management */}
+                  {isAdmin && teamUser.role !== "Admin" && (
+                    <div className="mt-4">
+                      <button
+                        type="button"
+                        onClick={() => handleRoleChange(teamUser)}
+                        disabled={isUpdating || updatingUserId !== null}
+                        className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          teamUser.role === "Member"
+                            ? "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                            : "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                        }`}
+                      >
+                        {isUpdating ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <UserCog size={16} />
+                        )}
+
+                        {isUpdating
+                          ? "Updating role..."
+                          : teamUser.role === "Member"
+                            ? "Promote to Manager"
+                            : "Demote to Member"}
+                      </button>
+                    </div>
+                  )}
 
                   <div className="mt-4 border-t border-slate-100 pt-4">
                     <div className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-600">
@@ -310,7 +400,7 @@ const Team = () => {
                         {projects.length > 3 && (
                           <button
                             type="button"
-                            onClick={() => toggleProjects(user._id)}
+                            onClick={() => toggleProjects(teamUser._id)}
                             className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-600 transition hover:bg-blue-100"
                           >
                             {isExpanded ? (

@@ -22,6 +22,7 @@ const activitySchema = new mongoose.Schema(
         "TASK_STATUS_CHANGED",
         "TASK_ASSIGNED",
         "TASK_DELETED",
+        "USER_ROLE_UPDATED",
       ],
       required: true,
     },
