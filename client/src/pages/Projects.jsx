@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -10,6 +10,8 @@ import {
   Clock,
   AlertCircle,
   RefreshCw,
+  CheckCircle2,
+  X,
 } from "lucide-react";
 
 import DashboardLayout from "../components/layout/DashboardLayout";
@@ -20,6 +22,13 @@ import { useAuth } from "../context/AuthContext";
 const Projects = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [successMessage, setSuccessMessage] = useState(
+    location.state?.message
+      ? "Project and all related data deleted successfully."
+      : ""
+  );
 
   const [projects, setProjects] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -118,6 +127,39 @@ const Projects = () => {
             </button>
           )}
         </div>
+
+        {/* Project Deletion Success Message */}
+        {successMessage && (
+          <div
+            role="status"
+            className="flex items-start justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800"
+          >
+            <div className="flex items-start gap-3">
+              <CheckCircle2
+                size={20}
+                className="mt-0.5 shrink-0 text-emerald-600"
+              />
+              <div>
+                <p className="text-sm font-semibold">
+                  {successMessage}
+                </p>
+                <p className="mt-1 text-xs text-emerald-700">
+                  All associated tasks, comments, notifications and activity
+                  records have been removed.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSuccessMessage("")}
+              aria-label="Dismiss success message"
+              className="rounded-lg p-1 text-emerald-700 transition hover:bg-emerald-100"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )}
 
         {/* Project Summary */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

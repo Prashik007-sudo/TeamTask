@@ -1,6 +1,13 @@
 
+import mongoose from "mongoose";
+
 import Project from "../models/Project.js";
 import User from "../models/User.js";
+import Task from "../models/Task.js";
+import Comment from "../models/Comment.js";
+import Notification from "../models/Notification.js";
+import Activity from "../models/Activity.js";
+
 import logActivity from "../utils/logActivity.js";
 import createNotification from "../utils/createNotification.js";
 
@@ -400,53 +407,130 @@ export const updateProject = async (req, res) => {
 };
 
 
-// @desc    Delete a project
+// @desc    Delete a project and all its related data
 // @route   DELETE /api/projects/:id
 // @access  Admin, Project Manager
 export const deleteProject = async (req, res) => {
+  const session = await mongoose.startSession();
+
   try {
-    const project = await Project.findById(req.params.id);
+    const projectId = req.params.id;
+    let deletionResult = null;
 
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found.",
-      });
-    }
+    await session.withTransaction(async () => {
+      const project = await Project.findById(projectId).session(session);
 
-    const isAdmin = req.user.role === "Admin";
+      if (!project) {
+        deletionResult = {
+          status: 404,
+          body: {
+            success: false,
+            message: "Project not found.",
+          },
+        };
 
-    const isManager =
-      req.user.role === "Manager" &&
-      project.manager.toString() === req.user._id.toString();
+        return;
+      }
 
-    if (!isAdmin && !isManager) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not authorized to delete this project.",
-      });
-    }
+      const isAdmin = req.user.role === "Admin";
 
-    // Record activity before deleting the project
-    await logActivity({
-      actor: req.user._id,
-      action: "PROJECT_DELETED",
-      project: project._id,
-      description: `Deleted project "${project.name}"`,
+      const isManager =
+        req.user.role === "Manager" &&
+        project.manager.toString() === req.user._id.toString();
+
+      if (!isAdmin && !isManager) {
+        deletionResult = {
+          status: 403,
+          body: {
+            success: false,
+            message: "You are not authorized to delete this project.",
+          },
+        };
+
+        return;
+      }
+
+      const projectName = project.name;
+
+      // Find every task belonging to this project
+      const tasks = await Task.find({
+        project: projectId,
+      })
+        .select("_id")
+        .session(session);
+
+      const taskIds = tasks.map((task) => task._id);
+
+      // Delete comments associated with the project's tasks
+      const commentsResult = await Comment.deleteMany({
+        task: { $in: taskIds },
+      }).session(session);
+
+      // Delete notifications associated with the project or its tasks
+      const notificationsResult = await Notification.deleteMany({
+        $or: [
+          { relatedProject: projectId },
+          { relatedTask: { $in: taskIds } },
+        ],
+      }).session(session);
+
+      // Delete activity records associated with the project or its tasks
+      const activitiesResult = await Activity.deleteMany({
+        $or: [
+          { project: projectId },
+          { task: { $in: taskIds } },
+        ],
+      }).session(session);
+
+      // Delete all tasks belonging to this project
+      const tasksResult = await Task.deleteMany({
+        project: projectId,
+      }).session(session);
+
+      // Delete the project itself
+      await Project.deleteOne({
+        _id: projectId,
+      }).session(session);
+
+      // Preserve a standalone audit record without deleted references
+      await Activity.create(
+        [
+          {
+            actor: req.user._id,
+            action: "PROJECT_DELETED",
+            project: null,
+            task: null,
+            description: `Deleted project "${projectName}" and its related data.`,
+          },
+        ],
+        { session }
+      );
+
+      deletionResult = {
+        status: 200,
+        body: {
+          success: true,
+          message: "Project and all related data deleted successfully.",
+          deletedCounts: {
+            tasks: tasksResult.deletedCount,
+            comments: commentsResult.deletedCount,
+            notifications: notificationsResult.deletedCount,
+            activities: activitiesResult.deletedCount,
+          },
+        },
+      };
     });
 
-    await project.deleteOne();
-
-    return res.status(200).json({
-      success: true,
-      message: "Project deleted successfully.",
-    });
+    return res.status(deletionResult.status).json(deletionResult.body);
   } catch (error) {
-    console.error("Delete project error:", error);
+    console.error("Cascade project deletion error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to delete project.",
+      message:
+        "Project deletion failed. No changes were committed. Please try again.",
     });
+  } finally {
+    await session.endSession();
   }
 };
