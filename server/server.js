@@ -9,6 +9,7 @@ import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import projectRoutes from "./routes/projectRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import taskRoutes from "./routes/taskRoutes.js";
 
 dotenv.config();
 
@@ -31,6 +32,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/tasks", taskRoutes);
 
 // Connect database and start server
 const PORT = process.env.PORT || 5000;
@@ -42,6 +44,7 @@ const startServer = async () => {
     app.listen(PORT, () => {
       console.log(`TeamTask server running on port ${PORT}`);
     });
+
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);
