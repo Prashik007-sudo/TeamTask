@@ -12,10 +12,16 @@ import {
   RefreshCw,
   Mail,
   Pencil,
+  Trash2,
+  X,
+  Loader2,
 } from "lucide-react";
 
 import DashboardLayout from "../components/layout/DashboardLayout";
-import { getProjectById } from "../services/projectService";
+import {
+  getProjectById,
+  deleteProject,
+} from "../services/projectService";
 import { useAuth } from "../context/AuthContext";
 import EditProjectModal from "../components/projects/EditProjectModal";
 
@@ -28,6 +34,10 @@ const ProjectDetails = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
+
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   // Fetch individual project details
   const fetchProject = async () => {
@@ -50,6 +60,30 @@ const ProjectDetails = () => {
   useEffect(() => {
     fetchProject();
   }, [id]);
+
+  // Delete project
+  const handleDeleteProject = async () => {
+    try {
+      setDeleting(true);
+      setDeleteError("");
+
+      await deleteProject(id);
+
+      navigate("/projects", {
+        replace: true,
+        state: {
+          message: "Project deleted successfully.",
+        },
+      });
+    } catch (err) {
+      setDeleteError(
+        err.response?.data?.message ||
+          "Unable to delete project. Please try again."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   // Project status styles
   const getStatusStyle = (status) => {
@@ -183,7 +217,7 @@ const ProjectDetails = () => {
                   </div>
                 </div>
 
-                {/* Status and Edit Button */}
+                {/* Status and Action Buttons */}
                 <div className="flex flex-wrap items-center gap-3">
                   <span
                     className={`w-fit shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${getStatusStyle(project.status)}`}
@@ -192,14 +226,28 @@ const ProjectDetails = () => {
                   </span>
 
                   {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setShowEditModal(true)}
-                      className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                    >
-                      <Pencil size={16} />
-                      Edit Project
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowEditModal(true)}
+                        className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                      >
+                        <Pencil size={16} />
+                        Edit Project
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setShowDeleteConfirm(true);
+                        }}
+                        className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+                      >
+                        <Trash2 size={16} />
+                        Delete Project
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -397,6 +445,79 @@ const ProjectDetails = () => {
           </>
         )}
       </div>
+
+      {/* Delete Project Confirmation */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+
+            <div className="flex items-start justify-between">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-100 text-red-600">
+                <Trash2 size={23} />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deleting}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <h2 className="mt-5 text-xl font-bold text-slate-800">
+              Delete Project?
+            </h2>
+
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              Are you sure you want to delete
+              <span className="font-semibold text-slate-800">
+                {" "}{project?.name}
+              </span>
+              ? This action cannot be undone.
+            </p>
+
+            {deleteError && (
+              <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deleting}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDeleteProject}
+                disabled={deleting}
+                className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={16} />
+                    Delete Project
+                  </>
+                )}
+              </button>
+
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Project Modal */}
       {showEditModal && project && (
