@@ -5,6 +5,8 @@ import {
   useState,
 } from "react";
 
+import api from "../services/api";
+
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
@@ -21,22 +23,12 @@ export const AuthProvider = ({ children }) => {
 
   // Login function
   const login = async (email, password) => {
-    const response = await fetch(
-      "http://localhost:5000/api/auth/login",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-      }
-    );
+    const response = await api.post("/auth/login", {
+      email,
+      password,
+    });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Login failed.");
-    }
+    const data = response.data;
 
     // Store authentication information
     sessionStorage.setItem("token", data.token);
@@ -50,22 +42,13 @@ export const AuthProvider = ({ children }) => {
 
   // Register function
   const register = async (name, email, password) => {
-    const response = await fetch(
-      "http://localhost:5000/api/auth/register",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ name, email, password }),
-      }
-    );
+    const response = await api.post("/auth/register", {
+      name,
+      email,
+      password,
+    });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || "Registration failed.");
-    }
+    const data = response.data;
 
     // Store authentication information
     sessionStorage.setItem("token", data.token);
